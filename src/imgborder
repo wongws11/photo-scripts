@@ -9,7 +9,7 @@ show_help() {
     echo ""
     echo "Options:"
     echo "  -h, --help     Show this help message and exit."
-    echo "  -rm            Remove the original file after successful processing."
+    echo "  -rm, --remove  Remove the original file after successful processing."
     echo "  -b, --border   Set border width (default: 5%)."
     echo "                 Accepts percentages (e.g., '10%') or pixels (e.g., '50')."
     echo "  -a, --aspect   Set aspect ratio (default: 1:1)."
@@ -51,7 +51,7 @@ while [[ $# -gt 0 ]]; do
             show_help
             exit 0
             ;;
-        -rm)
+        -rm|--remove)
             REMOVE_ORIGINAL=true
             shift
             ;;

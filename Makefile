@@ -1,5 +1,5 @@
 INSTALL_DIR ?= $(HOME)/.local/bin
-SCRIPTS      = img2webp imgborder
+SCRIPTS      = towebp imgborder
 
 .PHONY: help install uninstall test test-unit test-integration test-e2e test-all fixtures clean
 

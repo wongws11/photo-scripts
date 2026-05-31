@@ -2,34 +2,34 @@
 
 load "../helpers"
 
-@test "img2webp: shows help with -h" {
-    run "$IMG2WEBP" -h
+@test "towebp: shows help with -h" {
+    run "$TOWEBP" -h
     [ "$status" -eq 0 ]
     [[ "$output" == *"Usage:"* ]]
     [[ "$output" == *"--remove"* ]]
 }
 
-@test "img2webp: shows help with --help" {
-    run "$IMG2WEBP" --help
+@test "towebp: shows help with --help" {
+    run "$TOWEBP" --help
     [ "$status" -eq 0 ]
     [[ "$output" == *"Usage:"* ]]
 }
 
-@test "img2webp: exits with error when no files provided" {
-    run "$IMG2WEBP"
+@test "towebp: exits with error when no files provided" {
+    run "$TOWEBP"
     [ "$status" -eq 1 ]
     [[ "$output" == *"No input files provided"* ]]
 }
 
-@test "img2webp: skips non-existent file" {
-    run "$IMG2WEBP" /tmp/nonexistent_file_12345.png
+@test "towebp: skips non-existent file" {
+    run "$TOWEBP" /tmp/nonexistent_file_12345.png
     [ "$status" -eq 0 ]
     [[ "$output" == *"Skipping"* ]]
     [[ "$output" == *"File not found"* ]]
 }
 
-@test "img2webp: help mentions parallel processing" {
-    run "$IMG2WEBP" -h
+@test "towebp: help mentions parallel processing" {
+    run "$TOWEBP" -h
     [ "$status" -eq 0 ]
     [[ "$output" == *"parallel"* ]]
 }
