@@ -75,6 +75,7 @@ fixtures:
 	@echo "Generating test fixtures..."
 	magick -size 100x80 xc:red tests/fixtures/test.png
 	magick -size 200x150 xc:blue tests/fixtures/test2.jpg
+	magick -size 80x120 xc:green tests/fixtures/portrait.png
 	@echo "Done."
 
 ## clean: Remove generated test artifacts

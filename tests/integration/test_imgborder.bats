@@ -69,6 +69,80 @@ teardown() {
     [[ "$ratio" == "0.80" || "$ratio" == ".80" ]]
 }
 
+@test "imgborder: handles multiple images with different dimensions" {
+    # test.png is 100x80 (landscape), test2.jpg is 200x150 (landscape)
+    copy_fixture "test.png"
+    copy_fixture "test2.jpg"
+    run "$IMGBORDER" -a 1:1 "${TEST_TMPDIR}/test.png" "${TEST_TMPDIR}/test2.jpg"
+    [ "$status" -eq 0 ]
+    [ -f "${TEST_TMPDIR}/test-border.png" ]
+    [ -f "${TEST_TMPDIR}/test2-border.jpg" ]
+    # Both outputs should be square
+    dims1=$(magick identify -format "%w %h" "${TEST_TMPDIR}/test-border.png")
+    w1="${dims1%% *}"; h1="${dims1##* }"
+    [ "$w1" -eq "$h1" ]
+    dims2=$(magick identify -format "%w %h" "${TEST_TMPDIR}/test2-border.jpg")
+    w2="${dims2%% *}"; h2="${dims2##* }"
+    [ "$w2" -eq "$h2" ]
+}
+
+@test "imgborder: different dimensions with 4:5 aspect ratio" {
+    copy_fixture "test.png"
+    copy_fixture "test2.jpg"
+    run "$IMGBORDER" -a 4:5 "${TEST_TMPDIR}/test.png" "${TEST_TMPDIR}/test2.jpg"
+    [ "$status" -eq 0 ]
+    # Verify both outputs match 4:5 ratio
+    for f in test-border.png test2-border.jpg; do
+        dims=$(magick identify -format "%w %h" "${TEST_TMPDIR}/${f}")
+        w="${dims%% *}"; h="${dims##* }"
+        ratio=$(echo "scale=2; $w / $h" | bc)
+        [[ "$ratio" == "0.80" || "$ratio" == ".80" ]]
+    done
+}
+
+@test "imgborder: different dimensions with 2:3 aspect ratio" {
+    copy_fixture "test.png"
+    copy_fixture "test2.jpg"
+    run "$IMGBORDER" -a 2:3 "${TEST_TMPDIR}/test.png" "${TEST_TMPDIR}/test2.jpg"
+    [ "$status" -eq 0 ]
+    for f in test-border.png test2-border.jpg; do
+        dims=$(magick identify -format "%w %h" "${TEST_TMPDIR}/${f}")
+        w="${dims%% *}"; h="${dims##* }"
+        ratio=$(echo "scale=2; $w / $h" | bc)
+        [[ "$ratio" == "0.66" || "$ratio" == ".66" || "$ratio" == "0.67" || "$ratio" == ".67" ]]
+    done
+}
+
+@test "imgborder: mixed landscape and portrait images with 1:1 aspect" {
+    # test.png is 100x80 (landscape), portrait.png is 80x120 (portrait)
+    copy_fixture "test.png"
+    copy_fixture "portrait.png"
+    run "$IMGBORDER" -a 1:1 "${TEST_TMPDIR}/test.png" "${TEST_TMPDIR}/portrait.png"
+    [ "$status" -eq 0 ]
+    [ -f "${TEST_TMPDIR}/test-border.png" ]
+    [ -f "${TEST_TMPDIR}/portrait-border.png" ]
+    # Both should be square
+    for f in test-border.png portrait-border.png; do
+        dims=$(magick identify -format "%w %h" "${TEST_TMPDIR}/${f}")
+        w="${dims%% *}"; h="${dims##* }"
+        [ "$w" -eq "$h" ]
+    done
+}
+
+@test "imgborder: mixed landscape and portrait images with 4:5 aspect" {
+    copy_fixture "test.png"
+    copy_fixture "portrait.png"
+    run "$IMGBORDER" -a 4:5 "${TEST_TMPDIR}/test.png" "${TEST_TMPDIR}/portrait.png"
+    [ "$status" -eq 0 ]
+    for f in test-border.png portrait-border.png; do
+        dims=$(magick identify -format "%w %h" "${TEST_TMPDIR}/${f}")
+        w="${dims%% *}"; h="${dims##* }"
+        # Allow ratio to be 0.79-0.81 due to pixel rounding
+        ratio=$(echo "scale=2; $w / $h" | bc)
+        [[ "$ratio" == "0.79" || "$ratio" == ".79" || "$ratio" == "0.80" || "$ratio" == ".80" || "$ratio" == "0.81" || "$ratio" == ".81" ]]
+    done
+}
+
 @test "imgborder: preserves original by default" {
     copy_fixture "test.png"
     run "$IMGBORDER" "${TEST_TMPDIR}/test.png"
