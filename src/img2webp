@@ -1,0 +1,108 @@
+#!/bin/bash
+
+# Check if cwebp is installed
+if ! command -v cwebp &> /dev/null; then
+    echo "Error: 'cwebp' is not installed. Please install the 'webp' package."
+    exit 1
+fi
+
+# Detect number of CPU cores (works on macOS and Linux)
+if command -v nproc &>/dev/null; then
+    NCPU=$(nproc)
+else
+    NCPU=$(sysctl -n hw.ncpu 2>/dev/null || echo 1)
+fi
+
+show_help() {
+    echo "Usage: $(basename "$0") [OPTIONS] file1 [file2 ...]"
+    echo ""
+    echo "Converts images to WebP format using cwebp (quality 80)."
+    echo "Processes up to $NCPU files in parallel."
+    echo ""
+    echo "Options:"
+    echo "  -h, --help       Show this help message and exit."
+    echo "  --remove, -rm    Remove the original file after successful conversion."
+    echo ""
+}
+
+REMOVE_ORIGINAL=false
+FILES=()
+
+# Parse arguments for flags and files
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -h|--help)
+            show_help
+            exit 0
+            ;;
+        --remove|-rm)
+            REMOVE_ORIGINAL=true
+            shift # past argument
+            ;;
+        *)
+            FILES+=("$1") # Add file to array
+            shift # past argument
+            ;;
+    esac
+done
+
+# Check if at least one file was provided
+if [ ${#FILES[@]} -eq 0 ]; then
+    echo "Error: No input files provided."
+    show_help
+    exit 1
+fi
+
+# Worker function to convert a single file
+convert_one() {
+    local input_file="$1"
+    local remove_original="$2"
+
+    # Check if file exists
+    if [ ! -f "$input_file" ]; then
+        echo "Skipping: '$input_file' (File not found)"
+        return
+    fi
+
+    # Extract directory, filename, and extension logic
+    local dir_name base_name name_no_ext output_file
+    dir_name=$(dirname -- "$input_file")
+    base_name=$(basename -- "$input_file")
+    name_no_ext="${base_name%.*}"
+    output_file="${dir_name}/${name_no_ext}.webp"
+
+    # Avoid overwriting if source is already the target
+    if [ "$input_file" == "$output_file" ]; then
+        echo "Skipping: '$input_file' is already the target file."
+        return
+    fi
+
+    echo "Converting: $base_name -> ${name_no_ext}.webp"
+
+    # Run cwebp with quality 80
+    if cwebp -q 80 "$input_file" -o "$output_file" -quiet; then
+        echo "Success: $output_file"
+        if [ "$remove_original" = true ]; then
+            rm "$input_file"
+            echo "Deleted original: $input_file"
+        fi
+    else
+        echo "Error converting $input_file"
+    fi
+}
+
+export -f convert_one
+
+# Process files in parallel, up to NCPU at a time
+RUNNING=0
+for input_file in "${FILES[@]}"; do
+    convert_one "$input_file" "$REMOVE_ORIGINAL" &
+    RUNNING=$(( RUNNING + 1 ))
+    if (( RUNNING >= NCPU )); then
+        wait -n 2>/dev/null || wait
+        RUNNING=$(( RUNNING - 1 ))
+    fi
+done
+wait
+
+echo "All done!"

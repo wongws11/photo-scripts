@@ -1,0 +1,218 @@
+#!/bin/bash
+
+# Function to display usage information
+show_help() {
+    echo "Usage: $(basename "$0") [OPTIONS] file1 [file2 ...]"
+    echo ""
+    echo "Adds a white border and fits images to a specified aspect ratio."
+    echo "Processes up to $NCPU files in parallel."
+    echo ""
+    echo "Options:"
+    echo "  -h, --help     Show this help message and exit."
+    echo "  -rm            Remove the original file after successful processing."
+    echo "  -b, --border   Set border width (default: 5%)."
+    echo "                 Accepts percentages (e.g., '10%') or pixels (e.g., '50')."
+    echo "  -a, --aspect   Set aspect ratio (default: 1:1)."
+    echo "                 Examples: 1:1, 2:3, 3:4, 4:5, or any ratio you want."
+    echo "  --webp         Output as WebP format instead of the original format."
+    echo ""
+}
+
+# Check if ImageMagick is installed
+if ! command -v magick &> /dev/null; then
+    echo "Error: ImageMagick is not installed or not in your PATH."
+    exit 1
+fi
+
+# Check if bc is available for floating point math
+if ! command -v bc &> /dev/null; then
+    echo "Error: 'bc' is not installed or not in your PATH."
+    exit 1
+fi
+
+# Detect number of CPU cores (works on macOS and Linux)
+if command -v nproc &>/dev/null; then
+    NCPU=$(nproc)
+else
+    NCPU=$(sysctl -n hw.ncpu 2>/dev/null || echo 1)
+fi
+
+# Initialize variables with defaults
+REMOVE_ORIGINAL=false
+BORDER_SIZE="5%"
+ASPECT_RATIO="1:1"
+OUTPUT_WEBP=false
+FILES=()
+
+# Parse arguments
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -h|--help)
+            show_help
+            exit 0
+            ;;
+        -rm)
+            REMOVE_ORIGINAL=true
+            shift
+            ;;
+        --webp)
+            OUTPUT_WEBP=true
+            shift
+            ;;
+        -b|--border)
+            if [[ -n "$2" && "$2" != -* ]]; then
+                BORDER_SIZE="$2"
+                shift 2
+            else
+                echo "Error: Argument for $1 is missing or invalid."
+                echo "Usage example: -b 10%"
+                exit 1
+            fi
+            ;;
+        -a|--aspect)
+            if [[ -n "$2" && "$2" != -* ]]; then
+                ASPECT_RATIO="$2"
+                shift 2
+            else
+                echo "Error: Argument for $1 is missing or invalid."
+                echo "Usage example: -a 2:3"
+                exit 1
+            fi
+            ;;
+        -*)
+            echo "Error: Unknown option $1"
+            show_help
+            exit 1
+            ;;
+        *)
+            FILES+=("$1")
+            shift
+            ;;
+    esac
+done
+
+# Check if any files were collected
+if [ ${#FILES[@]} -eq 0 ]; then
+    echo "Error: No input files provided."
+    show_help
+    exit 1
+fi
+
+# Parse aspect ratio once (e.g. "4:5" -> 4 and 5)
+width_ratio="${ASPECT_RATIO%:*}"
+height_ratio="${ASPECT_RATIO#*:}"
+
+# Validate aspect ratio is numeric
+if ! [[ "$width_ratio" =~ ^[0-9]+$ ]] || ! [[ "$height_ratio" =~ ^[0-9]+$ ]]; then
+    echo "Error: Invalid aspect ratio '$ASPECT_RATIO'. Use format like 1:1, 4:5, 3:4."
+    exit 1
+fi
+
+# Worker function to process a single file
+process_one() {
+    local input_file="$1"
+    local remove_original="$2"
+    local border_size="$3"
+    local w_ratio="$4"
+    local h_ratio="$5"
+    local output_webp="$6"
+
+    if [ ! -f "$input_file" ]; then
+        echo "Skipping: '$input_file' (File not found)"
+        return
+    fi
+
+    local dir_name base_name extension name_no_ext output_file
+    dir_name=$(dirname -- "$input_file")
+    base_name=$(basename -- "$input_file")
+    extension="${base_name##*.}"
+    name_no_ext="${base_name%.*}"
+
+    if [ "$output_webp" = true ]; then
+        output_file="${dir_name}/${name_no_ext}-border.webp"
+    else
+        output_file="${dir_name}/${name_no_ext}-border.${extension}"
+    fi
+
+    echo "Processing: $base_name (border: $border_size, aspect: ${w_ratio}:${h_ratio})..."
+
+    # Get original image dimensions in a single call
+    local dims orig_w orig_h
+    dims=$(magick identify -format "%w %h" "$input_file[0]" 2>/dev/null)
+    orig_w="${dims%% *}"
+    orig_h="${dims##* }"
+
+    if [[ -z "$orig_w" || -z "$orig_h" ]]; then
+        echo "Error: Could not read dimensions of '$input_file'. Is it a valid image?"
+        return
+    fi
+
+    # Resolve border size to pixels
+    local border_px
+    if [[ "$border_size" == *% ]]; then
+        local percent shorter
+        percent="${border_size%\%}"
+        shorter=$(( orig_w < orig_h ? orig_w : orig_h ))
+        border_px=$(printf "%.0f" "$(echo "scale=4; $shorter * $percent / 100" | bc)")
+    else
+        border_px="$border_size"
+    fi
+
+    if (( border_px < 1 )); then
+        border_px=1
+    fi
+
+    # Compute dimensions after border
+    local bordered_w bordered_h
+    bordered_w=$(( orig_w + border_px * 2 ))
+    bordered_h=$(( orig_h + border_px * 2 ))
+
+    # Expand canvas to satisfy the target aspect ratio
+    local cand_a_w cand_a_h cand_b_w cand_b_h canvas_w canvas_h
+    cand_a_w=$bordered_w
+    cand_a_h=$(printf "%.0f" "$(echo "scale=4; $bordered_w * $h_ratio / $w_ratio" | bc)")
+
+    cand_b_h=$bordered_h
+    cand_b_w=$(printf "%.0f" "$(echo "scale=4; $bordered_h * $w_ratio / $h_ratio" | bc)")
+
+    if (( cand_a_h >= bordered_h )); then
+        canvas_w=$cand_a_w
+        canvas_h=$cand_a_h
+    else
+        canvas_w=$cand_b_w
+        canvas_h=$cand_b_h
+    fi
+
+    # Single ImageMagick call
+    magick -size "${canvas_w}x${canvas_h}" xc:white \
+        "$input_file" \
+        -gravity center \
+        -composite \
+        "$output_file"
+
+    if [ $? -eq 0 ]; then
+        echo "  Created: $output_file (${canvas_w}x${canvas_h}px, border: ${border_px}px)"
+        if [ "$remove_original" = true ]; then
+            rm "$input_file"
+            echo "  Removed original: $input_file"
+        fi
+    else
+        echo "  Error processing $input_file"
+    fi
+}
+
+export -f process_one
+
+# Process files in parallel, up to NCPU at a time
+RUNNING=0
+for input_file in "${FILES[@]}"; do
+    process_one "$input_file" "$REMOVE_ORIGINAL" "$BORDER_SIZE" "$width_ratio" "$height_ratio" "$OUTPUT_WEBP" &
+    RUNNING=$(( RUNNING + 1 ))
+    if (( RUNNING >= NCPU )); then
+        wait -n 2>/dev/null || wait
+        RUNNING=$(( RUNNING - 1 ))
+    fi
+done
+wait
+
+echo "All done!"
