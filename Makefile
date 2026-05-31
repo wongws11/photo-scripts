@@ -1,7 +1,7 @@
 INSTALL_DIR ?= $(HOME)/.local/bin
 SCRIPTS      = towebp imgborder
 
-.PHONY: help install uninstall test test-unit test-integration test-e2e test-all fixtures clean
+.PHONY: help install uninstall test fixtures clean
 
 ## help: Show this help message (default)
 help:
@@ -50,25 +50,9 @@ uninstall:
 		fi; \
 	done
 
-## test: Run all tests (unit + integration + e2e)
-test: test-all
-
-## test-unit: Run unit tests only
-test-unit:
-	@echo "=== Unit Tests ==="
-	bats tests/unit/
-
-## test-integration: Run integration tests only
-test-integration:
-	@echo "=== Integration Tests ==="
-	bats tests/integration/
-
-## test-e2e: Run e2e tests only
-test-e2e:
-	@echo "=== E2E Tests ==="
-	bats tests/e2e/
-
-test-all: test-unit test-integration test-e2e
+## test: Run all tests
+test:
+	bats tests/test_*.bats
 
 ## fixtures: Regenerate test fixture images
 fixtures:

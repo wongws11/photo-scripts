@@ -1,6 +1,6 @@
 # Common test helpers
 
-SCRIPT_DIR="$(cd "$(dirname "${BATS_TEST_FILENAME}")/../.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BATS_TEST_FILENAME}")/.." && pwd)"
 TOWEBP="${SCRIPT_DIR}/src/towebp"
 IMGBORDER="${SCRIPT_DIR}/src/imgborder"
 FIXTURES="${SCRIPT_DIR}/tests/fixtures"
