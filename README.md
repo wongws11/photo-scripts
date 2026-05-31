@@ -32,7 +32,8 @@ imgborder --webp -rm *.png    # output as webp + remove originals
 ## Development
 
 ```
-make          # show available targets
-make test     # run all tests
-make clean    # remove test artifacts
+brew bundle        # install dependencies
+pre-commit install # enable pre-commit hooks
+make test          # run all tests
+make clean         # remove test artifacts
 ```
